@@ -10,6 +10,7 @@ dependencies = [
     "ultralytics (>=8.3.183,<9.0.0)",
     "djangorestframework>=3.18.3",
     "drf-spectacular[sidecar]>=0.30.0",
+    "rfdetr>=1.12.1",
 ]
 
 [dependency-groups]

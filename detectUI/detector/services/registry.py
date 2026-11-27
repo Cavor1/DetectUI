@@ -2,10 +2,12 @@ from collections.abc import Callable
 from threading import Lock
 
 from .base import InferenceModel
+from .rf_detr import RFDetrNanoModel
 from .YOLO import YoloModel
 
 inference_models: dict[str, Callable[[], InferenceModel]] = {
     "yolo": YoloModel,
+    "rf-detr-nano": RFDetrNanoModel,
 }
 
 _loaded_models: dict[str, InferenceModel] = {}

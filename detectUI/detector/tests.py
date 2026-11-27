@@ -129,7 +129,7 @@ class DetectorAPITests(APITestCase):
         self.client.credentials(HTTP_X_CSRFTOKEN=response.data["csrf_token"])
 
         response = self.client.get("/api/models/")
-        self.assertEqual(response.data, {"models": ["yolo"]})
+        self.assertEqual(response.data, {"models": ["yolo", "rf-detr-nano"]})
         response = self.client.post(
             "/api/images/",
             {"image": SimpleUploadedFile("test.png", _pil_bytes(), "image/png")},
