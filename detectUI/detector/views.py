@@ -82,7 +82,7 @@ class ImageDetectionView(APIView):
         detection, created = Detection.objects.update_or_create(
             image=image,
             inference_model=model,
-            defaults={"detections": result.labels},
+            defaults={"detections": result.detections},
         )
         return Response(
             DetectionSerializer(detection).data,

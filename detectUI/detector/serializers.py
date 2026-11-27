@@ -18,7 +18,21 @@ class UploadedImageSerializer(serializers.ModelSerializer):
         return PurePosixPath(image.image.name).name
 
 
+class DetectionItemSerializer(serializers.Serializer):
+    label = serializers.CharField()
+    confidence = serializers.FloatField()
+    bbox = serializers.ListField(
+        child=serializers.FloatField(),
+        min_length=4,
+        max_length=4,
+        allow_null=True,
+        help_text="Pixel coordinates [x_min, y_min, x_max, y_max] in the source image.",
+    )
+
+
 class DetectionSerializer(serializers.ModelSerializer):
+    detections = DetectionItemSerializer(many=True, read_only=True)
+
     class Meta:
         model = Detection
         fields = ("image", "inference_model", "detections")

@@ -45,7 +45,7 @@ class ModelTests(TestCase):
     def test_add_detections(self):
         ui = self._make_uploaded_image()
         det = Detection.objects.create(
-            image=ui, inference_model="yolo", detections=[{"label": "cat", "conf": 0.9}]
+            image=ui, inference_model="yolo", detections=[{"label": "cat", "confidence": 0.9, "bbox": None}]
         )
         self.assertEqual(ui.detections.count(), 1) #ui has one detection
         self.assertEqual(ui.detections.first().id, det.id) #it's the one created
@@ -68,11 +68,11 @@ class ModelTests(TestCase):
         det2, created2 = Detection.objects.update_or_create(
             image=ui,
             inference_model="yolo",
-            defaults={"detections": [{"label": "dog", "conf": 0.8}]},
+            defaults={"detections": [{"label": "dog", "confidence": 0.8, "bbox": None}]},
         )
         self.assertFalse(created2)
         self.assertEqual(det.id, det2.id)
-        self.assertEqual(det2.detections, [{"label": "dog", "conf": 0.8}])
+        self.assertEqual(det2.detections, [{"label": "dog", "confidence": 0.8, "bbox": None}])
 
     def test_detections_json_accepts_none_empty_and_items(self):
         ui = self._make_uploaded_image()
@@ -82,7 +82,7 @@ class ModelTests(TestCase):
         self.assertIsNone(d.detections)
         d2,_ = Detection.objects.update_or_create(image=ui, inference_model="yolo", defaults={"detections":[]})
         self.assertEqual(d2.detections, [])
-        payload = [{"label": "cat", "conf": 0.91}]
+        payload = [{"label": "cat", "confidence": 0.91, "bbox": None}]
         d3,_ = Detection.objects.update_or_create(image=ui, inference_model="yolo",defaults= { "detections":payload })
         self.assertEqual(d3.detections, payload)
 
@@ -141,11 +141,14 @@ class DetectorAPITests(APITestCase):
         self.assertEqual(self.client.get(url).status_code, 404)
 
         with patch("detector.views.get_inference_model") as get_model:
-            labels = [["cat", "0.90"]]
-            get_model.return_value.detect.return_value = InferenceResult(None, labels)
+            detections = [
+                {"label": "cat", "confidence": 0.90, "bbox": [1.0, 2.0, 12.0, 14.0]},
+                {"label": "dog", "confidence": 0.75, "bbox": None},
+            ]
+            get_model.return_value.detect.return_value = InferenceResult(None, detections)
             self.assertEqual(self.client.post(url).status_code, 201)
             self.assertEqual(self.client.post(url).status_code, 200)
-        self.assertEqual(self.client.get(url).data["detections"], labels)
+        self.assertEqual(self.client.get(url).data["detections"], detections)
         self.assertEqual(Detection.objects.count(), 1)
 
         other_user = get_user_model().objects.create_user(username="other")

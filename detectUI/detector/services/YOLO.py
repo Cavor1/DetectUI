@@ -1,26 +1,30 @@
-from .base import InferenceModel, InferenceResult
+from PIL import Image
+
+from .base import DetectionItem, InferenceModel, InferenceResult
+
 
 class YoloModel(InferenceModel):
-
-    name : str = 'yolo'
+    name = "yolo"
 
     def __init__(self):
         from ultralytics import YOLO
 
         self.model = YOLO("yolov8n.pt")
 
-    def detect(self,image, conf = 0.25) -> InferenceResult:
-        results = self.model.predict(source = image, verbose = False, conf = conf)
-        labels = []
-        r = results[0].boxes
+    def detect(self, image: Image.Image, conf: float = 0.25) -> InferenceResult:
+        results = self.model.predict(source=image, verbose=False, conf=conf)
+        detections: list[DetectionItem] = []
+        boxes = results[0].boxes
 
-        if r is not None and len(r) > 0:
-            for box in r:
-                id = int(box.cls[0])
-                label = self.model.names[id]
-                conf = box.conf[0]
-                labels.append([label,f'{conf:.2f}'])
+        if boxes is not None:
+            for box in boxes:
+                class_id = int(box.cls[0])
+                detections.append(
+                    {
+                        "label": self.model.names[class_id],
+                        "confidence": float(box.conf[0]),
+                        "bbox": box.xyxy[0].tolist(),
+                    }
+                )
 
-        return InferenceResult(annotated_image=None, labels=labels)
-
-
+        return InferenceResult(annotated_image=None, detections=detections)
