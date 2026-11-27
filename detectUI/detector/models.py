@@ -1,7 +1,5 @@
-from typing import Mapping
 from django.db import models
 from django.conf import settings
-from django.utils import timezone
 
 def image_path(instance,filename):
     return f'uploads/user_{instance.user.id}/{filename}'

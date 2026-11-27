@@ -2,15 +2,19 @@ import io
 import json
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError
 from django.test import TestCase, override_settings
 from PIL import Image
+from rest_framework.test import APIClient, APITestCase
 
 from detector.models import UploadedImage, Detection
+from detector.services.base import InferenceResult
 
 #test_image
 def _pil_bytes(size=(16, 16), color=(255, 0, 0), fmt="PNG"):
@@ -90,3 +94,65 @@ class ModelTests(TestCase):
         ui.delete()
         self.assertEqual(Detection.objects.filter(pk=pk).count(), 0)
 
+
+class DetectorAPITests(APITestCase):
+    def test_signup_upload_and_saved_detection(self):
+        media = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(override_settings(MEDIA_ROOT=media))
+
+        self.client = APIClient(enforce_csrf_checks=True)
+        self.assertEqual(self.client.get("/api/images/").status_code, 403)
+        response = self.client.post(
+            "/api/signup/",
+            {"username": "demo", "password": "A-demo-passphrase-2026"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertNotIn("password", response.data)
+        user = get_user_model().objects.get(username="demo")
+        self.assertTrue(user.check_password("A-demo-passphrase-2026"))
+        credentials = {"username": "demo", "password": "A-demo-passphrase-2026"}
+        csrf = self.client.get("/api/csrf/").data["csrf_token"]
+        self.assertEqual(
+            self.client.post("/api/login/", credentials, format="json").status_code,
+            403,
+        )
+        response = self.client.post(
+            "/api/login/", credentials, format="json", HTTP_X_CSRFTOKEN=csrf
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertIn(settings.SESSION_COOKIE_NAME, response.cookies)
+        self.assertEqual(
+            self.client.post("/api/images/", HTTP_X_CSRFTOKEN=csrf).status_code,
+            403,
+        )
+        self.client.credentials(HTTP_X_CSRFTOKEN=response.data["csrf_token"])
+
+        response = self.client.get("/api/models/")
+        self.assertEqual(response.data, {"models": ["yolo"]})
+        response = self.client.post(
+            "/api/images/",
+            {"image": SimpleUploadedFile("test.png", _pil_bytes(), "image/png")},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 201, response.data)
+        image_id = response.data["id"]
+        url = f"/api/images/{image_id}/detections/yolo/"
+        self.assertEqual(self.client.get(url).status_code, 404)
+
+        with patch("detector.views.get_inference_model") as get_model:
+            labels = [["cat", "0.90"]]
+            get_model.return_value.detect.return_value = InferenceResult(None, labels)
+            self.assertEqual(self.client.post(url).status_code, 201)
+            self.assertEqual(self.client.post(url).status_code, 200)
+        self.assertEqual(self.client.get(url).data["detections"], labels)
+        self.assertEqual(Detection.objects.count(), 1)
+
+        other_user = get_user_model().objects.create_user(username="other")
+        self.assertEqual(self.client.post("/api/logout/").status_code, 204)
+        self.assertEqual(self.client.get("/api/images/").status_code, 403)
+        self.client.credentials()
+        self.client.force_authenticate(other_user)
+        self.assertEqual(self.client.get("/api/images/").data, [])
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.post(url).status_code, 404)

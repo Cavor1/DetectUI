@@ -1,5 +1,3 @@
-from ultralytics import YOLO
-import cv2
 from .base import InferenceModel, InferenceResult
 
 class YoloModel(InferenceModel):
@@ -7,7 +5,8 @@ class YoloModel(InferenceModel):
     name : str = 'yolo'
 
     def __init__(self):
-        
+        from ultralytics import YOLO
+
         self.model = YOLO("yolov8n.pt")
 
     def detect(self,image, conf = 0.25) -> InferenceResult:

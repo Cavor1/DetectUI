@@ -1,12 +1,20 @@
+from collections.abc import Callable
+from threading import Lock
+
+from .base import InferenceModel
 from .YOLO import YoloModel
-from .Vit import VitModel
 
-
-Yolo = YoloModel()
-Vit = VitModel()
-
-inference_models = {
-    'yolo': Yolo,
-    'vit': Vit, 
+inference_models: dict[str, Callable[[], InferenceModel]] = {
+    "yolo": YoloModel,
 }
 
+_loaded_models: dict[str, InferenceModel] = {}
+_load_lock = Lock()
+
+
+def get_inference_model(name: str) -> InferenceModel:
+    """Load a registered detector on demand and reuse it in this process."""
+    with _load_lock:
+        if name not in _loaded_models:
+            _loaded_models[name] = inference_models[name]()
+        return _loaded_models[name]

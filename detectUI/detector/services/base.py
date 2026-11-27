@@ -1,10 +1,9 @@
 from dataclasses import dataclass
-from typing import List, Optional, Any
 from PIL import Image
 @dataclass
 class InferenceResult():
-    annotated_image : Optional[Image.Image]
-    labels : List[List[str]]
+    annotated_image : Image.Image | None
+    labels : list[list[str]]
 
 class InferenceModel():
     name : str
