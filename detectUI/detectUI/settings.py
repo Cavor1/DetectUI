@@ -41,6 +41,7 @@ SPECTACULAR_SETTINGS = {
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+MODEL_WEIGHTS_DIR = BASE_DIR.parent / "model_weights" 
 
 MEDIA_ROOT = BASE_DIR / "media"
 MEDIA_URL  = "/media/"

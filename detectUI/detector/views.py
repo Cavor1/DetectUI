@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 from .models import Detection, UploadedImage
 from .serializers import DetectionSerializer, UploadedImageSerializer
 from .services.registry import get_inference_model, inference_models
+from .services.weights import MissingModelWeights
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +62,7 @@ class ImageDetectionView(APIView):
             201: OpenApiResponse(DetectionSerializer, description="Detection created."),
             404: OpenApiResponse(description="Image or inference model not found."),
             500: OpenApiResponse(description="Inference failed."),
+            503: OpenApiResponse(description="Model weights are missing from the server."),
         },
     )
     def post(self, request, image_id, model):
@@ -72,6 +74,12 @@ class ImageDetectionView(APIView):
             with image.image.open("rb") as source, Image.open(source) as uploaded_image:
                 detector = get_inference_model(model)
                 result = detector.detect(uploaded_image)
+        except MissingModelWeights as exc:
+            logger.error("%s", exc)
+            return Response(
+                {"detail": f"Weights for '{model}' are missing. See model setup in the README."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
         except Exception:
             logger.exception("Inference failed for image %s using %s", image.pk, model)
             return Response(

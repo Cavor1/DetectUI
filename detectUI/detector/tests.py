@@ -140,6 +140,11 @@ class DetectorAPITests(APITestCase):
         url = f"/api/images/{image_id}/detections/yolo/"
         self.assertEqual(self.client.get(url).status_code, 404)
 
+        with override_settings(MODEL_WEIGHTS_DIR=Path(media) / "missing-weights"):
+            with self.assertLogs("detector.views", level="ERROR"):
+                self.assertEqual(self.client.post(url).status_code, 503)
+        self.assertFalse(Detection.objects.exists())
+
         with patch("detector.views.get_inference_model") as get_model:
             detections = [
                 {"label": "cat", "confidence": 0.90, "bbox": [1.0, 2.0, 12.0, 14.0]},

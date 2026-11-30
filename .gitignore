@@ -3,6 +3,7 @@ __pycache__/
 *.so
 *.pyd
 *.pt
+/model_weights/
 
 .venv/
 
