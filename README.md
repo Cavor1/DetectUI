@@ -73,3 +73,7 @@ ALLOWED_HOSTS=localhost,127.0.0.1,192.168.1.100 \
   uv run python detectUI/manage.py runserver 0.0.0.0:8000
 ```
 
+# Tests
+```
+uv run python detectUI/manage.py test detector accounts
+```

@@ -1,8 +1,7 @@
 import io
-import json
 import tempfile
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -14,6 +13,7 @@ from PIL import Image
 from rest_framework.test import APIClient, APITestCase
 
 from detector.models import UploadedImage, Detection
+from detector.services import registry
 from detector.services.base import InferenceResult
 
 #test_image
@@ -24,10 +24,10 @@ def _pil_bytes(size=(16, 16), color=(255, 0, 0), fmt="PNG"):
     buf.seek(0)
     return buf.getvalue()
 
-#temp_dir
-@override_settings(MEDIA_ROOT=tempfile.gettempdir())
 class ModelTests(TestCase):
     def setUp(self):
+        media = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(override_settings(MEDIA_ROOT=media))
         User = get_user_model()
         self.user = User.objects.create_user(username="u1", password="x")
 
@@ -56,24 +56,6 @@ class ModelTests(TestCase):
         with self.assertRaises(IntegrityError):
             Detection.objects.create(image=ui, inference_model="yolo", detections=[])
 
-    def test_update_or_create_creates_then_updates(self):
-        ui = self._make_uploaded_image()
-        det, created = Detection.objects.update_or_create(
-            image=ui, 
-            inference_model="yolo",
-            defaults={"detections": []}
-        )
-        self.assertTrue(created)
-        # update same pair
-        det2, created2 = Detection.objects.update_or_create(
-            image=ui,
-            inference_model="yolo",
-            defaults={"detections": [{"label": "dog", "confidence": 0.8, "bbox": None}]},
-        )
-        self.assertFalse(created2)
-        self.assertEqual(det.id, det2.id)
-        self.assertEqual(det2.detections, [{"label": "dog", "confidence": 0.8, "bbox": None}])
-
     def test_detections_json_accepts_none_empty_and_items(self):
         ui = self._make_uploaded_image()
         d,_ = Detection.objects.update_or_create(image=ui, inference_model="yolo", 
@@ -96,10 +78,11 @@ class ModelTests(TestCase):
 
 
 class DetectorAPITests(APITestCase):
-    def test_signup_upload_and_saved_detection(self):
-        media = self.enterContext(tempfile.TemporaryDirectory())
-        self.enterContext(override_settings(MEDIA_ROOT=media))
+    def setUp(self):
+        self.media = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(override_settings(MEDIA_ROOT=self.media))
 
+    def test_signup_upload_and_saved_detection(self):
         self.client = APIClient(enforce_csrf_checks=True)
         self.assertEqual(self.client.get("/api/images/").status_code, 403)
         response = self.client.post(
@@ -140,7 +123,7 @@ class DetectorAPITests(APITestCase):
         url = f"/api/images/{image_id}/detections/yolo/"
         self.assertEqual(self.client.get(url).status_code, 404)
 
-        with override_settings(MODEL_WEIGHTS_DIR=Path(media) / "missing-weights"):
+        with override_settings(MODEL_WEIGHTS_DIR=self.media / "missing-weights"):
             with self.assertLogs("detector.views", level="ERROR"):
                 self.assertEqual(self.client.post(url).status_code, 503)
         self.assertFalse(Detection.objects.exists())
@@ -152,7 +135,6 @@ class DetectorAPITests(APITestCase):
             ]
             get_model.return_value.detect.return_value = InferenceResult(None, detections)
             self.assertEqual(self.client.post(url).status_code, 201)
-            self.assertEqual(self.client.post(url).status_code, 200)
         self.assertEqual(self.client.get(url).data["detections"], detections)
         self.assertEqual(Detection.objects.count(), 1)
 
@@ -164,3 +146,59 @@ class DetectorAPITests(APITestCase):
         self.assertEqual(self.client.get("/api/images/").data, [])
         self.assertEqual(self.client.get(url).status_code, 404)
         self.assertEqual(self.client.post(url).status_code, 404)
+
+
+    def test_two_models_save_independent_results_and_reruns_update_only_yolo(self):
+        user = get_user_model().objects.create_user(username="owner")
+        self.client.force_authenticate(user)
+        image = UploadedImage.objects.create(
+            user=user, image=ContentFile(_pil_bytes(), name="test.png")
+        )
+        yolo_url = f"/api/images/{image.pk}/detections/yolo/"
+        rf_detr_url = f"/api/images/{image.pk}/detections/rf-detr-nano/"
+        first_result = [{"label": "cat", "confidence": 0.9, "bbox": None}]
+        updated_result = [{"label": "dog", "confidence": 0.8, "bbox": None}]
+        rf_detr_result = [{"label": "bird", "confidence": 0.7, "bbox": None}]
+
+        yolo = Mock()
+        yolo.detect.side_effect = [
+            InferenceResult(None, first_result),
+            InferenceResult(None, updated_result),
+            RuntimeError("Inference failed"),
+        ]
+        rf_detr = Mock()
+        rf_detr.detect.return_value = InferenceResult(None, rf_detr_result)
+        fake_models = {"yolo": yolo, "rf-detr-nano": rf_detr}
+
+        with patch("detector.views.get_inference_model", side_effect=fake_models.__getitem__):
+            self.assertEqual(self.client.post(yolo_url).status_code, 201)
+            self.assertEqual(self.client.get(yolo_url).data["detections"], first_result)
+            self.assertEqual(self.client.post(rf_detr_url).status_code, 201)
+
+            self.assertEqual(self.client.post(yolo_url).status_code, 200)
+            self.assertEqual(self.client.get(yolo_url).data["detections"], updated_result)
+            with self.assertLogs("detector.views", level="ERROR"):
+                self.assertEqual(self.client.post(yolo_url).status_code, 500)
+
+        self.assertEqual(self.client.get(yolo_url).data["detections"], updated_result)
+        self.assertEqual(self.client.get(rf_detr_url).data["detections"], rf_detr_result)
+        self.assertEqual(image.detections.count(), 2)
+
+    def test_listing_models_is_lazy_and_lookup_reuses_the_detector(self):
+        user = get_user_model().objects.create_user(username="reviewer")
+        self.client.force_authenticate(user)
+        factory = Mock()
+
+        with (
+            patch.dict(registry.inference_models, {"fake": factory}, clear=True),
+            patch.dict(registry._loaded_models, clear=True),
+        ):
+            response = self.client.get("/api/models/")
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.data, {"models": ["fake"]})
+            factory.assert_not_called()
+
+            detector = registry.get_inference_model("fake")
+            self.assertIs(detector, factory.return_value)
+            self.assertIs(registry.get_inference_model("fake"), detector)
+            factory.assert_called_once_with()
