@@ -41,20 +41,11 @@ SPECTACULAR_SETTINGS = {
 }
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
-BASE_DIR = Path(__file__).resolve().parent.parent
-MODEL_WEIGHTS_DIR = BASE_DIR.parent / "model_weights" 
+BASE_DIR = Path(__file__).resolve().parents[2]
+MODEL_WEIGHTS_DIR = BASE_DIR.parent / "model_weights"
 
 MEDIA_ROOT = BASE_DIR / "media"
 MEDIA_URL  = "/media/"
-
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
-
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-(rx_7r2@2n_rap9v^l&^m&dkybpjo-*!hkg@zkl_lo$fy3=+r0'
-
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
 
 ALLOWED_HOSTS = [
     host.strip()
