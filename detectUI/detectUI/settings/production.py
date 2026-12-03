@@ -2,10 +2,28 @@
 
 from os import environ
 
-from .base import * 
+from .base import *  # noqa: F403
+from .base import MIDDLEWARE as BASE_MIDDLEWARE
 
 DEBUG = False
 SECRET_KEY = environ["SECRET_KEY"]
+
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "HOST": environ.get("POSTGRES_HOST", "localhost"),
+        "PORT": environ.get("POSTGRES_PORT", "5432"),
+        "NAME": environ.get("POSTGRES_DB", "detectui"),
+        "USER": environ.get("POSTGRES_USER", "detectui"),
+        "PASSWORD": environ["POSTGRES_PASSWORD"],
+    },
+}
+
+MIDDLEWARE = [
+    BASE_MIDDLEWARE[0],
+    "whitenoise.middleware.WhiteNoiseMiddleware",
+    *BASE_MIDDLEWARE[1:],
+]
 
 # Enable these once the public endpoint serves HTTPS.
 # SECURE_SSL_REDIRECT = True

@@ -1,0 +1,11 @@
+.git
+.venv
+.env
+.env.*
+**/__pycache__
+**/db.sqlite3*
+**/media
+**/staticfiles
+model_weights
+*.pt
+*.pth
