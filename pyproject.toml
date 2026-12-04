@@ -8,6 +8,8 @@ dependencies = [
     "django (>=5.2.4,<6.0.0)",
     "pillow (>=11.3.0,<12.0.0)",
     "ultralytics (>=8.3.183,<9.0.0)",
+    "torch",
+    "torchvision",
     "djangorestframework>=3.18.3",
     "drf-spectacular[sidecar]>=0.30.0",
     "rfdetr>=1.12.1",
@@ -21,3 +23,12 @@ dev = ["django-stubs>=5.2.1,<6.0.0"]
 
 [tool.uv]
 package = false
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu", marker = "sys_platform == 'linux'" }
+torchvision = { index = "pytorch-cpu", marker = "sys_platform == 'linux'" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
