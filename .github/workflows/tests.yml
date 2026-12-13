@@ -1,0 +1,41 @@
+name: Django tests
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      COMPOSE_PROJECT_NAME: detectui-ci
+      SECRET_KEY: ci-only-django-key
+      POSTGRES_PASSWORD: ci-only-postgres-password
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v6
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build the app image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          # Compose names the image <project>-<service>.
+          tags: detectui-ci-app:latest
+          load: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Start PostgreSQL
+        run: docker compose up --wait --wait-timeout 120 db
+
+      - name: Run Django tests
+        run: docker compose run --rm --no-deps -T app python detectUI/manage.py test detector accounts --noinput
