@@ -2,6 +2,14 @@
 
 ## Description
 
+DetectUI is an object detection API built with Python and Django REST Framework.
+Users can sign in, upload an image, and run YOLOv8 Nano and RF-DETR Nano on the
+same image. The API saves each model's results separately, so users can compare
+labels, confidence scores, and bounding boxes without rerunning either model.
+
+The backend loads each model on first use. GitHub Actions runs the Django test
+suite in Docker against PostgreSQL.
+
 ## Quick Start
 
 ### Requirements
